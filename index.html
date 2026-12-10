@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ezekia Sector Backfill</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="brand">Ezekia Sector Backfill <span class="sub">Companies + People</span></div>
+  <nav id="tabs">
+    <button data-tab="setup" class="active">1 · Setup</button>
+    <button data-tab="companies">2 · Companies</button>
+    <button data-tab="people">3 · People</button>
+    <button data-tab="log">Log</button>
+  </nav>
+  <div id="usage" class="usage"></div>
+</header>
+
+<main>
+  <!-- SETUP -->
+  <section id="tab-setup" class="tab active">
+    <div class="grid2">
+      <div class="card">
+        <h2>API keys</h2>
+        <label>Ezekia API token
+          <input id="ezToken" type="password" autocomplete="off" placeholder="Bearer token from Ezekia">
+        </label>
+        <label>Anthropic (Claude) API key
+          <input id="anKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+        </label>
+        <label class="row"><input id="rememberKeys" type="checkbox"> Remember keys on this device</label>
+        <p class="hint">Keys stay in this browser. They are sent only to Ezekia (or your proxy) and Anthropic. Unticked, they are forgotten when you close the tab.</p>
+        <details>
+          <summary>Advanced</summary>
+          <label>Ezekia API base URL
+            <input id="ezBase" value="https://ezekia.com/api">
+          </label>
+          <label>Proxy URL (Cloudflare Worker, if Ezekia blocks browser calls)
+            <input id="proxyUrl" placeholder="https://ezekia-proxy.yourname.workers.dev">
+          </label>
+          <label>Claude model
+            <select id="model"></select>
+          </label>
+          <label class="row"><input id="webSearch" type="checkbox" checked> Let Claude search the web</label>
+          <label>Parallel research requests
+            <input id="concurrency" type="number" min="1" max="8" value="3">
+          </label>
+        </details>
+        <div class="actions">
+          <button id="btnConnect" class="primary">Connect &amp; load schema</button>
+        </div>
+        <div id="connectStatus" class="status"></div>
+      </div>
+
+      <div class="card">
+        <h2>Field mapping</h2>
+        <p class="hint">Detected from Ezekia after you connect. Check these before loading records.</p>
+        <label>Company field: Primary Sector <select id="mapSector"></select></label>
+        <label>Company field: Subsector <select id="mapSubsector"></select></label>
+        <label>Company field: Relationship Type <select id="mapRel"></select></label>
+        <div class="grid2 tight">
+          <label>Relationship Type value meaning "Investor" <select id="relInvestor"></select></label>
+          <label>Relationship Type value meaning "Portfolio Company" <select id="relPortfolio"></select></label>
+        </div>
+        <label>Person relationship-type tags (comma-separated, as named in Ezekia)
+          <input id="personRelTags" value="Candidate, Investor, Portfolio Company, Private Company, Advisor, Internal Talent">
+        </label>
+        <div class="grid2 tight">
+          <label>Investor sector tag <input id="invSectorTag" value="Financial Services"></label>
+          <label>Investor subsector tag <input id="invSubTag" value="FINS – Private Equity"></label>
+        </div>
+        <div id="mappingSummary" class="status"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Load records</h2>
+      <p class="hint">Pulls every company and person from Ezekia, then builds the queues. Re-loading keeps your existing reviews and sync status.</p>
+      <div class="actions">
+        <button id="btnLoad" class="primary" disabled>Load companies &amp; people</button>
+        <button id="btnReset" class="danger ghost">Clear local data</button>
+      </div>
+      <div class="progress"><div id="loadBar"></div></div>
+      <div id="loadStatus" class="status"></div>
+    </div>
+  </section>
+
+  <!-- COMPANIES -->
+  <section id="tab-companies" class="tab">
+    <div class="toolbar">
+      <div class="stats" id="coStats"></div>
+      <div class="spacer"></div>
+      <label class="row small"><input id="coIncludeOrphans" type="checkbox"> Include companies with no people/projects</label>
+    </div>
+    <div class="toolbar">
+      <button id="btnResearch" class="primary">Research pending with Claude</button>
+      <button id="btnStopResearch" disabled>Stop</button>
+      <span class="sep"></span>
+      <button id="btnApproveHigh">Approve all high-confidence</button>
+      <button id="btnApproveVisible">Approve all shown</button>
+      <span class="sep"></span>
+      <button id="btnExportCo">Export CSV</button>
+      <button id="btnSyncCo" class="success">Sync approved to Ezekia</button>
+    </div>
+    <div class="toolbar filters">
+      <input id="coSearch" placeholder="Search company…">
+      <select id="coFilter">
+        <option value="">All statuses</option>
+        <option>pending</option><option>researching</option><option>proposed</option>
+        <option>approved</option><option>rejected</option><option>synced</option><option>error</option>
+      </select>
+      <select id="coConf">
+        <option value="">Any confidence</option><option>high</option><option>medium</option><option>low</option>
+      </select>
+      <div class="spacer"></div>
+      <div class="progress inline"><div id="coBar"></div></div>
+    </div>
+    <div class="tablewrap"><table id="coTable"></table></div>
+    <div class="pager" id="coPager"></div>
+  </section>
+
+  <!-- PEOPLE -->
+  <section id="tab-people" class="tab">
+    <div class="toolbar">
+      <div class="stats" id="ppStats"></div>
+    </div>
+    <p class="hint">People are tagged by rule from their company: candidates on an assignment take the client company's sectors; everyone else takes their current employer's. Companies must be coded first (in Ezekia or approved here), so rebuild after each company sync.</p>
+    <div class="toolbar">
+      <button id="btnBuildPeople" class="primary">Rebuild people queue</button>
+      <button id="btnApproveReady">Approve all ready</button>
+      <button id="btnApprovePpVisible">Approve all shown</button>
+      <span class="sep"></span>
+      <button id="btnExportPp">Export CSV</button>
+      <button id="btnSyncPp" class="success">Sync approved to Ezekia</button>
+    </div>
+    <div class="toolbar filters">
+      <input id="ppSearch" placeholder="Search person or company…">
+      <select id="ppFilter">
+        <option value="">All statuses</option>
+        <option>ready</option><option>blocked</option><option>approved</option>
+        <option>rejected</option><option>synced</option><option>error</option>
+      </select>
+      <div class="spacer"></div>
+      <div class="progress inline"><div id="ppBar"></div></div>
+    </div>
+    <div class="tablewrap"><table id="ppTable"></table></div>
+    <div class="pager" id="ppPager"></div>
+  </section>
+
+  <!-- LOG -->
+  <section id="tab-log" class="tab">
+    <div class="toolbar"><button id="btnClearLog">Clear log</button></div>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-box">
+    <div id="modalBody"></div>
+    <div class="actions right">
+      <button id="modalCancel">Cancel</button>
+      <button id="modalOk" class="primary">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
